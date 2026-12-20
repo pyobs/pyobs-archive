@@ -112,6 +112,10 @@ class Frame(models.Model):
     REQNUM = models.CharField('Unique number for request', max_length=30, null=True, default=None)
     OBSNUM = models.CharField('Observation number (per-night)', max_length=30, null=True, default=None)
     PROJECT = models.CharField('Project code', max_length=10, null=True, default=None, db_index=True)
+    # not taken from the FITS header, so a re-upload of the same file keeps them (see ingest())
+    valid = models.BooleanField('Usable, e.g. for calibration', default=True)
+    # kept when a frame is set valid again: a valid frame with a reason was reviewed by a human
+    invalid_reason = models.CharField('Reason for being invalid', max_length=100, blank=True, default='')
 
     def __str__(self):
         return self.basename
@@ -191,7 +195,7 @@ class Frame(models.Model):
         # init info and copy some fields
         info = {k: getattr(self, k) for k in ['id', 'basename', 'SITEID', 'TELID', 'INSTRUME', 'RLEVEL',
                                               'DATE_OBS', 'FILTER', 'OBJECT', 'EXPTIME',
-                                              'REQNUM', 'OBSNUM', 'PROJECT']}
+                                              'REQNUM', 'OBSNUM', 'PROJECT', 'valid', 'invalid_reason']}
 
         # add obstype
         info['OBSTYPE'] = self.IMAGETYP
@@ -251,6 +255,9 @@ class Frame(models.Model):
 
         Args:
             header (Header): FITS header to take data from.
+
+        Returns:
+            True if the header names at least one frame and all of them were found.
         """
 
         # collect filenames
@@ -268,6 +275,28 @@ class Frame(models.Model):
             except Frame.DoesNotExist:
                 log.error('Could not set related frames, %s not found.', name)
         self.related.set(frames)
+        return len(basenames) > 0 and len(frames) == len(basenames)
+
+    def revalidate_rebuilt(self, old_inputs, complete):
+        """Set an invalid, reduced frame valid again if it was rebuilt from other, good frames.
+
+        A master calibration keeps its file name when it is rebuilt, so without this a master rebuilt after
+        flagging bad raw frames would stay invalid. The same inputs, or any invalid or unknown input, keep
+        the flag.
+
+        Args:
+            old_inputs (set): IDs of the frames linked before this upload.
+            complete (bool): Whether all frames named in the new header were found.
+        """
+        if self.valid or self.RLEVEL == 0 or not complete:
+            return
+        inputs = list(self.related.all())
+        if {f.id for f in inputs} == old_inputs or not all(f.valid for f in inputs):
+            return
+        self.valid = True
+        self.invalid_reason = ''
+        self.save(update_fields=['valid', 'invalid_reason'])
+        log.info('Set %s valid again, it was rebuilt from other frames.', self.basename)
 
     @staticmethod
     def ingest(filename):
@@ -329,13 +358,18 @@ class Frame(models.Model):
         def update_frame():
             img = Frame.objects.select_for_update().filter(basename=name).first()
             old_filename = img.filename if img is not None else None
+            old_inputs = None
             if img is None:
                 img = Frame(basename=name)
+            else:
+                old_inputs = set(img.related.values_list('id', flat=True))
             img.path = path
             img.add_fits_header(header)
             img.resolve_project_from_reqnum()
             img.save()
-            img.link_related(header)
+            complete = img.link_related(header)
+            if old_inputs is not None:
+                img.revalidate_rebuilt(old_inputs, complete)
             return old_filename
 
         publish_frame(archive_root, name, os.path.join(file_path, name + '.fits.fz'),
