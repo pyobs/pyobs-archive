@@ -14,7 +14,7 @@ Every request needs either a DRF token or a Keycloak Bearer token (if Keycloak i
 
 A token is created with ``manage.py drf_create_token <username>`` (see :doc:`installation`), not
 through a login endpoint. Read endpoints require any authenticated user (``IsAuthenticated``);
-``create``/``delete`` require an admin/staff account (``IsAdminUser``).
+``create``/``delete``/``validity`` require an admin/staff account (``IsAdminUser``).
 
 Example::
 
@@ -39,6 +39,7 @@ for all images taken in the night of 1 Feb, 2020. Other filter parameters:
 - ``night`` — night of observation, ``yyyy-mm-dd``.
 - ``basename`` — name of FITS file.
 - ``REQNUM`` — request number from the robotic system.
+- ``valid`` — ``true`` (default), ``false`` or ``all``, see `Invalid frames`_.
 - ``start`` / ``end`` — limit to images taken after/before this, isot format.
 - ``RA`` / ``DEC`` — if both given, limit search to 10' around that position.
 - ``limit`` / ``offset`` — pagination.
@@ -70,6 +71,7 @@ Single image
 ``GET /frames/<id>/`` — a single image's metadata.
 
 - ``GET /frames/<id>/related/`` — related images.
+- ``GET /frames/<id>/used_in/`` — images made from this one, e.g. the master calibrations a raw frame went into.
 - ``GET /frames/<id>/headers/`` — FITS headers, as JSON.
 - ``GET /frames/<id>/preview/`` — a preview image.
 - ``GET /frames/<id>/catalog/`` — the image's source catalog, if one exists.
@@ -86,6 +88,27 @@ Downloading multiple images
     wget https://archive.example.com/frames/zip/ --post-data="auth_token=<token>&frame_ids[]=1000&frame_ids[]=1001" -O data.zip
 
 The auth token goes in the POST body here, and image IDs are given as ``frame_ids[]``.
+
+
+Invalid frames
+**************
+
+A frame that should not be used, e.g. a flat field taken with the wrong filter, can be marked invalid instead of
+being deleted. Each frame has the fields ``valid`` and ``invalid_reason``.
+
+``GET /frames/``, ``GET /frames/aggregate/`` and ``GET /frames/zip/`` **leave invalid frames out** unless
+``valid=false`` or ``valid=all`` is given, so clients like the reduction pipeline skip them. Access by ID
+(single image, download, related images, ``POST /frames/zip/``) is not filtered.
+
+``POST /frames/validity/`` (admin/staff-only) sets the flag for one or more frames, with a JSON body::
+
+    {"ids": [1000, 1001], "valid": false, "reason": "open filter wheel"}
+
+A reason is required to mark frames invalid. When setting frames valid again the old reason is kept, unless a
+new one is given. An unknown ID fails the whole request.
+
+Uploading a file again keeps the flag. The exception is a reduced frame (``RLEVEL`` > 0) that was made from
+other frames than before, all of which are known and valid: a rebuilt master calibration becomes valid again.
 
 
 Uploading images
