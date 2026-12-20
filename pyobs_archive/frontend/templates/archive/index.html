@@ -57,6 +57,13 @@
         <select id="telescope" class="form-control form-control-sm">
         </select>
 
+        <label for="valid" class="col-form-label-sm mb-0 pb-0">Valid</label>
+        <select id="valid" class="form-control form-control-sm">
+            <option value="all">ALL</option>
+            <option value="true">valid</option>
+            <option value="false">invalid</option>
+        </select>
+
         <label for="instrument" class="col-form-label-sm mb-0 pb-0">Instrument</label>
         <select id="instrument" class="form-control form-control-sm">
         </select>
@@ -95,6 +102,12 @@
                     <a id="downloadSearchBtn" href="#" class="btn btn-primary" style="color: white">Download all</a>
                 </form>
             </div>
+            {% if user.is_staff %}
+                <div class="btn-group ms-2" role="group">
+                    <button type="button" id="invalidBtn" class="btn btn-outline-danger">Mark invalid</button>
+                    <button type="button" id="validBtn" class="btn btn-outline-secondary">Mark valid</button>
+                </div>
+            {% endif %}
         </div>
     </div>
     <table id="table" class="table table-sm image-data"></table>

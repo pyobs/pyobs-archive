@@ -444,6 +444,48 @@ class FrameIngestTests(TransactionTestCase):
                             process.join(5)
                     result.close()
 
+    def upload_master(self, *inputs):
+        headers = {'L1AVG%03d' % i: name for i, name in enumerate(inputs, 1)}
+        self.store(FNAME='master', RLEVEL=1, **headers)
+        return Frame.objects.get(basename='master')
+
+    def invalidate(self, name):
+        Frame.objects.filter(basename=name).update(valid=False, invalid_reason='bad')
+
+    def setup_invalid_master(self):
+        for name in ('a', 'b', 'c'):
+            _make_frame(name)
+        self.upload_master('a', 'b')
+        self.invalidate('master')
+
+    def test_reupload_of_raw_keeps_invalid_flag(self):
+        self.store()
+        self.invalidate('test_frame')
+        self.store()
+        self.assertFalse(Frame.objects.get(basename='test_frame').valid)
+
+    def test_reupload_of_master_with_same_inputs_keeps_flag(self):
+        self.setup_invalid_master()
+        self.assertFalse(self.upload_master('a', 'b').valid)
+
+    def test_reupload_of_master_from_other_valid_inputs_becomes_valid(self):
+        self.setup_invalid_master()
+        master = self.upload_master('a', 'c')
+        self.assertEqual((master.valid, master.invalid_reason), (True, ''))
+
+    def test_reupload_of_master_with_invalid_input_keeps_flag(self):
+        self.setup_invalid_master()
+        self.invalidate('c')
+        self.assertFalse(self.upload_master('a', 'c').valid)
+
+    def test_reupload_of_master_with_unknown_input_keeps_flag(self):
+        self.setup_invalid_master()
+        self.assertFalse(self.upload_master('a', 'missing').valid)
+
+    def test_reupload_of_master_without_inputs_keeps_flag(self):
+        self.setup_invalid_master()
+        self.assertFalse(self.upload_master().valid)
+
 
 class PreviewOrientationTests(TransactionTestCase):
     def test_first_fits_row_is_at_bottom(self):

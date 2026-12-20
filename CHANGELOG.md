@@ -9,6 +9,8 @@ Entries for releases before this file existed were generated from commit subject
 
 ## [Unreleased]
 
+- Frames can be marked invalid, in the web frontend or with `POST /frames/validity/` (staff only). **The frame list, aggregate and zip-by-filter endpoints leave invalid frames out unless `valid=false` or `valid=all` is given.** Run `manage.py migrate` when upgrading.
+- Add `GET /frames/<id>/used_in/`, listing the frames made from a frame.
 - Find fpack on PATH and preserve archive files, frame metadata, and related links when ingestion fails (#74).
 - Display FITS previews with the first image row at the bottom (#74).
 - Correct the container image name in Compose and installation instructions (#74).

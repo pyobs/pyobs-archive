@@ -12,6 +12,7 @@ from astropy.table import Table
 from django.http import HttpResponse, JsonResponse, StreamingHttpResponse, Http404
 from astropy.io import fits
 from django.conf import settings
+from django.db import transaction
 from django.db.models import F
 from rest_framework.decorators import permission_classes, api_view
 from rest_framework.exceptions import ParseError
@@ -98,6 +99,13 @@ def sort_frames(data, request):
 
 
 def filter_frames(data, request):
+    # invalid frames are left out unless asked for, so that clients which don't know about the flag skip them, too
+    f = request.GET.get('valid', 'true').lower()
+    if f not in ['true', 'false', 'all']:
+        raise ParseError('Invalid value for valid.')
+    if f != 'all':
+        data = data.filter(valid=f == 'true')
+
     # filter
     f = request.GET.get('IMAGETYPE', 'ALL')
     if f not in ['', 'ALL']:
@@ -272,6 +280,58 @@ def related_view(request, frame_id):
     # get all related and return it
     related = [f.get_info(request.user) for f in related_frames]
     return JsonResponse(related, safe=False)
+
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def used_in_view(request, frame_id):
+    """Frames that were made from this one, e.g. the master calibrations a raw frame went into."""
+    frame, filename = _frame(request, frame_id)
+
+    # reverse of Frame.related
+    frames = Frame.objects.filter(related=frame).order_by('DATE_OBS', 'id')
+    if settings.PROJECT_ACCESS_CONTROL:
+        frames = frames.filter(frame_access_q(request.user))
+
+    return JsonResponse([f.get_info(request.user) for f in frames], safe=False)
+
+
+@api_view(['POST'])
+@permission_classes([IsAdminUser])
+def validity_view(request):
+    """Mark frames as valid or invalid. Takes {"ids": [...], "valid": bool, "reason": str}."""
+    body = request.data if isinstance(request.data, dict) else {}
+    ids, valid, reason = body.get('ids'), body.get('valid'), body.get('reason', '')
+
+    # type() rather than isinstance(), since a bool is an int
+    if not isinstance(ids, list) or not ids or not all(type(i) is int for i in ids):
+        raise ParseError('ids must be a non-empty list of frame IDs.')
+    if not isinstance(valid, bool):
+        raise ParseError('valid must be true or false.')
+    if not isinstance(reason, str):
+        raise ParseError('reason must be a string.')
+    reason = reason.strip()
+    if not valid and not reason:
+        raise ParseError('A reason is required to mark frames invalid.')
+    max_length = Frame._meta.get_field('invalid_reason').max_length
+    if len(reason) > max_length:
+        raise ParseError('reason must not be longer than %d characters.' % max_length)
+
+    # without a new reason, the old one is kept when setting frames valid
+    changes = {'valid': valid}
+    if reason:
+        changes['invalid_reason'] = reason
+
+    ids = set(ids)
+    with transaction.atomic():
+        frames = Frame.objects.filter(id__in=ids)
+        names = sorted(frames.select_for_update().values_list('basename', flat=True))
+        if len(names) != len(ids):
+            raise Http404('Unknown frame ID.')
+        changed = frames.update(**changes)
+
+    log.info('%s marked %s as %s: %s', request.user, ', '.join(names), 'valid' if valid else 'invalid', reason)
+    return JsonResponse({'changed': changed})
 
 
 @api_view(['GET'])

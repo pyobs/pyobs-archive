@@ -106,7 +106,7 @@ $(function () {
             sortable: true,
             formatter: function (value, row) {
                 let url = '/frames/' + row.id + '/download/';
-                return '<a href="' + url + '">' + value + '.fits.fz</a>';
+                return '<a href="' + url + '">' + value + '.fits.fz</a>' + validityBadge(row);
             }
         }, {
             field: 'DATE_OBS',
@@ -204,6 +204,7 @@ $(function () {
         params.TELESCOPE = $('#telescope').val();
         params.INSTRUMENT = $('#instrument').val();
         params.FILTER = $('#filter').val();
+        params.valid = $('#valid').val();
         params.RLEVEL = $('#rlevel').val();
         params.EXPTIME = $('#exptime').val();
         params.OBJECT = $('#object').val();
@@ -233,45 +234,56 @@ $(function () {
             let div = $detail.html(`
               <div class="row">
                 <div class="col-md-8">
+                  <div class="alert alert-warning py-1 invalid-inputs d-none">
+                    Made with at least one frame that is marked invalid.
+                  </div>
                   <h4>Calibration and Catalog Frames</h4>
-                  <table class="table table-sm image-data"></table>
+                  <table class="table table-sm image-data related-frames"></table>
+                  <div class="used-in d-none">
+                    <h4></h4>
+                    <table class="table table-sm image-data"></table>
+                  </div>
                 </div>
                 <div class="col-md-4 text-center">
-                  <button class="btn btn-outline-primary btn-sm btn-block">FITS headers</button>
+                  <button class="btn btn-outline-primary btn-sm btn-block fits-headers">FITS headers</button>
                   <img src="/static/img/ajax-loader.gif" alt="Thumbnail" />
                 </div>
               </div>
             `);
 
+            // warn, if this frame was made from an invalid one
+            div.find('.invalid-inputs').toggleClass('d-none', data.every(function (f) {
+                return f.valid;
+            }));
+
             // get table and create it
-            div.find('.table').bootstrapTable({
-                columns: [
-                    {
-                        checkbox: true
-                    }, {
-                        field: 'basename',
-                        title: 'Name',
-                        sortable: true
-                    }, {
-                        field: 'OBSTYPE',
-                        title: 'Type',
-                        sortable: true,
-                    }
-                ],
-                data: data,
-                clickToSelect: true,
-                checkBoxHeader: false,
-                onCheck: on_check,
-                onUncheck: on_check,
-                onCheckAll: on_check,
-                onUncheckAll: on_check
+            frameTable(div.find('.related-frames'), data);
+
+            // frames made from this one
+            $.getJSON('/frames/' + row.id + '/used_in/', function (used) {
+                if (used.length === 0)
+                    return;
+                let section = div.find('.used-in').removeClass('d-none');
+                section.find('h4').text('Used in ' + used.length + (used.length === 1 ? ' frame' : ' frames'));
+                frameTable(section.find('table'), used);
             });
+
+            // mark this frame
+            if ($('#invalidBtn').length) {
+                let button = $('<button type="button" class="btn btn-sm btn-block ms-2"></button>')
+                    .addClass(row.valid ? 'btn-outline-danger' : 'btn-outline-secondary')
+                    .text(row.valid ? 'Mark invalid' : 'Mark valid')
+                    .click(function () {
+                        setValidity([row], !row.valid);
+                    });
+                div.find('.fits-headers').after(button);
+            }
 
             // image
             div.find('img').attr('src', '/frames/' + row.id + '/preview/');
 
             // click on button
-            div.find('button').click(function () {
+            div.find('.fits-headers').click(function () {
                 $.getJSON('/frames/' + row.id + '/headers/', function (data) {
                     // build table
                     let table = '<table class="table">';
@@ -287,6 +299,105 @@ $(function () {
             });
         });
     }
+
+    function validityBadge(row) {
+        if (row.valid)
+            return '';
+        return ' <span class="badge bg-danger">invalid: ' + escapeHtml(row.invalid_reason) + '</span>';
+    }
+
+    function frameTable(table, data) {
+        table.bootstrapTable({
+            columns: [
+                {
+                    checkbox: true
+                }, {
+                    field: 'basename',
+                    title: 'Name',
+                    sortable: true,
+                    formatter: function (value, row) {
+                        return escapeHtml(value) + validityBadge(row);
+                    }
+                }, {
+                    field: 'OBSTYPE',
+                    title: 'Type',
+                    sortable: true,
+                }
+            ],
+            data: data,
+            clickToSelect: true,
+            checkBoxHeader: true,
+            onCheck: on_check,
+            onUncheck: on_check,
+            onCheckAll: on_check,
+            onUncheckAll: on_check
+        });
+    }
+
+    function selectedFrames() {
+        // selections of the main table and of all expanded detail tables, each frame only once
+        let frames = new Map();
+        $('table.image-data').each(function () {
+            $(this).bootstrapTable('getSelections').forEach(function (row) {
+                frames.set(row.id, row);
+            });
+        });
+        return Array.from(frames.values());
+    }
+
+    function setValidity(frames, valid) {
+        if (frames.length === 0)
+            return;
+
+        // list the names, since checked frames in detail tables count, too
+        let names = frames.slice(0, 20).map(function (f) {
+            return f.basename;
+        }).join('\n');
+        if (frames.length > 20)
+            names += '\n... and ' + (frames.length - 20) + ' more';
+        let question = 'Mark ' + frames.length + ' frame(s) as ' + (valid ? 'valid' : 'invalid') + '?\n\n' + names;
+
+        let reason = '';
+        if (valid) {
+            if (!window.confirm(question))
+                return;
+        } else {
+            reason = window.prompt(question + '\n\nReason:');
+            if (reason === null || reason.trim() === '')
+                return;
+        }
+
+        $.ajax({
+            url: '/frames/validity/',
+            method: 'POST',
+            contentType: 'application/json',
+            headers: {'X-CSRFToken': $('#zip-form').find('input[name=csrfmiddlewaretoken]').val()},
+            data: JSON.stringify({
+                ids: frames.map(function (f) {
+                    return f.id;
+                }),
+                valid: valid,
+                reason: reason.trim()
+            })
+        }).done(function () {
+            $('#table').bootstrapTable('refresh', {silent: true});
+            $('#downloadBtn').html('Download selected');
+        }).fail(function (xhr) {
+            window.alert('Could not change frames: ' + ((xhr.responseJSON || {}).detail || xhr.status));
+        });
+    }
+
+    $('#invalidBtn').on('click', function () {
+        setValidity(selectedFrames(), false);
+    });
+
+    $('#validBtn').on('click', function () {
+        setValidity(selectedFrames(), true);
+    });
+
+    $('#valid').change(function () {
+        refreshTable();
+    });
 
     function setOptions(select, options) {
         select.change(function () {
@@ -326,7 +437,7 @@ $(function () {
     }
 
     // get options
-    $.getJSON('/frames/aggregate/', function (data) {
+    $.getJSON('/frames/aggregate/?valid=all', function (data) {
         // set options
         setOptions($('#imagetype'), data.imagetypes);
         setOptions($('#binning'), data.binnings);
@@ -348,6 +459,8 @@ $(function () {
         ['binning', 'IMAGETYPE', 'RLEVEL', 'SITE', 'TELESCOPE', 'INSTRUMENT', 'FILTER'].forEach(function (filter) {
             $('#' + filter.toLowerCase()).val(params.has(filter) ? params.get(filter) : 'ALL');
         });
+
+        $('#valid').val(params.has('valid') ? params.get('valid') : 'all');
 
         // date range
         if (params.has('start') && params.has('end')) {
@@ -375,6 +488,7 @@ $(function () {
         ['binning', 'IMAGETYPE', 'RLEVEL', 'SITE', 'TELESCOPE', 'INSTRUMENT', 'FILTER'].forEach(function (filter) {
             $('#' + filter.toLowerCase()).val('ALL');
         });
+        $('#valid').val('all');
         setDateRange(moment.utc().startOf('year'), moment.utc().endOf('year'));
     });
 
