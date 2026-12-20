@@ -1,6 +1,6 @@
 [project]
 name = "pyobs-archive"
-version = "2.1.5"
+version = "2.1.6"
 description = "A webservice for an archive for astronomical images."
 authors = [{ name = "Tim-Oliver Husser", email = "thusser@uni-goettingen.de" }]
 license = "MIT"
@@ -20,7 +20,7 @@ dependencies = [
     "django-cors-headers>=4.4",
     "cryptography>=43.0",
     "whitenoise>=6.7",
-    "pyobs-auth>=2.1.0",
+    "pyobs-auth>=2.3.0",
     "requests>=2.31",
 ]
 

@@ -13,6 +13,8 @@ Entries for releases before this file existed were generated from commit subject
 - Display FITS previews with the first image row at the bottom (#74).
 - Correct the container image name in Compose and installation instructions (#74).
 - Apply theme colors to the frame-list loading overlay and animated dots (#74).
+- Load the frame list only once on page load, after the filters have been set, and without adding a browser history entry (#91).
+- Refresh the frame list without the loading box when using the toolbar button (#91).
 
 ## [2.1.2] - 2026-09-29
 

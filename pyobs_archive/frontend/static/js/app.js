@@ -56,8 +56,8 @@ $(function () {
         setRequestHeader(jqXHR);
     });
 
+    // no url here: the list is only requested once the filters have been filled, see below
     $('#table').bootstrapTable({
-        url: '/frames/',
         ajaxOptions: {
             beforeSend: function (xhr) {
                 setRequestHeader(xhr);
@@ -141,6 +141,17 @@ $(function () {
 
     // bootstrap-table still emits data-toggle="dropdown" (Bootstrap 3/4); Bootstrap 5 needs data-bs-toggle
     $('.fixed-table-toolbar').find('[data-toggle="dropdown"]').attr('data-bs-toggle', 'dropdown');
+
+    // same query again, so reload without the loading box
+    $('.fixed-table-toolbar').find('button[name="refresh"]').off('click').on('click', function () {
+        $('#table').bootstrapTable('refresh', {silent: true});
+    });
+
+    $('#table').bootstrapTable('showLoading');
+
+    function loadTable() {
+        $('#table').bootstrapTable('refresh', {url: '/frames/'});
+    }
 
     function on_check() {
 
@@ -350,10 +361,11 @@ $(function () {
         //$('#object').val(params.has('OBJECT') ? params.get('OBJECT') : '');
         //$('#binning').val(params.has('binning') ? params.get('binning') : '');
 
-        // update data
+        // load data, replacing the history entry instead of adding one
         initializing = false;
-        refreshTable();
-    });
+        history.replaceState({}, '', '?q=a' + buildQueryParms());
+        loadTable();
+    }).fail(loadTable);
 
     $('#reset').click(function () {
         // reset all
