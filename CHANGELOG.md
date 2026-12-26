@@ -9,6 +9,7 @@ Entries for releases before this file existed were generated from commit subject
 
 ## [Unreleased]
 
+- Frame names derived from `FNAME` keep their dots, only the FITS extension is stripped. Before, everything after the first dot was cut, so different frames could overwrite each other.
 - Frames can be marked invalid, in the web frontend or with `POST /frames/validity/` (staff only). **The frame list, aggregate and zip-by-filter endpoints leave invalid frames out unless `valid=false` or `valid=all` is given.** Run `manage.py migrate` when upgrading.
 - Add `GET /frames/<id>/used_in/`, listing the frames made from a frame.
 - Find fpack on PATH and preserve archive files, frame metadata, and related links when ingestion fails (#74).
