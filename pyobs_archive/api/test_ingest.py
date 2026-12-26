@@ -116,6 +116,10 @@ class FrameIngestTests(TransactionTestCase):
             self.assertEqual(hdus['SCI'].header['FNAME'], 'test_frame')
         self.assert_clean()
 
+    def test_name_keeps_dots_and_loses_extension(self):
+        for fname, name in [('flat-0.5-r.fits', 'flat-0.5-r'), ('a.b.fits.fz', 'a.b'), ('plain', 'plain')]:
+            self.assertEqual(self.store(FNAME=fname), name)
+
     def test_real_fpack_round_trip_from_nonstandard_path(self):
         if FPACK is None:
             self.skipTest('CFITSIO fpack is not installed')
