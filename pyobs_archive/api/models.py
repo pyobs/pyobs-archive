@@ -5,6 +5,7 @@ import shutil
 import time
 from urllib.parse import urljoin
 import os
+import re
 import io
 from astropy.io import fits
 from astropy.time import Time
@@ -318,7 +319,8 @@ class Frame(models.Model):
             if isinstance(filename_fmt, FilenameFormatter):
                 name = filename_fmt(fits_file['SCI'].header)
             else:
-                name = os.path.basename(fits_file['SCI'].header['FNAME']).split('.')[0]
+                # only strip the extension, a name may contain dots (e.g. an exposure time)
+                name = re.sub(r'\.(fits|fit|fts)(\.fz|\.gz)?$', '', os.path.basename(fits_file['SCI'].header['FNAME']))
             if not name or os.path.basename(name) != name or name in ('.', '..'):
                 raise ValueError('Invalid filename derived from FITS header: %r' % name)
             archive_root = os.path.realpath(root)
