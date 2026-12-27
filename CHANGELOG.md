@@ -12,6 +12,7 @@ Entries for releases before this file existed were generated from commit subject
 - Frame names derived from `FNAME` keep their dots, only the FITS extension is stripped. Before, everything after the first dot was cut, so different frames could overwrite each other.
 - Frames can be marked invalid, in the web frontend or with `POST /frames/validity/` (staff only). **The frame list, aggregate and zip-by-filter endpoints leave invalid frames out unless `valid=false` or `valid=all` is given.** Run `manage.py migrate` when upgrading.
 - Add `GET /frames/<id>/used_in/`, listing the frames made from a frame.
+- Render frame previews much faster and with less memory, fix a memory leak, and let browsers reuse unchanged previews (ETag, access is still checked on every request).
 - Find fpack on PATH and preserve archive files, frame metadata, and related links when ingestion fails (#74).
 - Display FITS previews with the first image row at the bottom (#74).
 - Correct the container image name in Compose and installation instructions (#74).
