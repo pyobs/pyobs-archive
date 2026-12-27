@@ -9,6 +9,8 @@ Entries for releases before this file existed were generated from commit subject
 
 ## [Unreleased]
 
+- Add `size` parameter to `GET /frames/<id>/preview/`, the width of the preview in pixels (default 200, up to 1600).
+
 ## [2.2.2] - 2026-12-27
 
 - Render frame previews much faster and with less memory, fix a memory leak, and let browsers reuse unchanged previews (ETag, access is still checked on every request).

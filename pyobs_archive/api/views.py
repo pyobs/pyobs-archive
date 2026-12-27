@@ -25,6 +25,11 @@ from pyobs_archive.api.utils import fitssec
 
 log = logging.getLogger(__name__)
 
+# width of previews in pixels
+PREVIEW_SIZE = 200
+PREVIEW_MIN_SIZE = 16
+PREVIEW_MAX_SIZE = 1600
+
 
 def _frame(request, frame_id):
     # get frame
@@ -349,11 +354,12 @@ def headers_view(request, frame_id):
     return JsonResponse({'results': headers})
 
 
-def _render_preview(filename):
+def _render_preview(filename, size=PREVIEW_SIZE):
     """Render a small PNG preview of a frame.
 
     Args:
         filename: Name of FITS file.
+        size: Width of preview in pixels. Frames are not enlarged beyond the default size.
 
     Returns:
         PNG image as bytes.
@@ -365,19 +371,23 @@ def _render_preview(filename):
     with fits.open(filename) as hdus:
         data = fitssec(hdus['SCI'], 'TRIMSEC')
 
-    # bin down to at least twice the width of the preview
-    width = 200
+    # don't enlarge small frames beyond the default size
     ny, nx = data.shape
+    width = min(size, max(PREVIEW_SIZE, nx))
+
+    # bin down to at least twice the width of the preview
     step = max(1, min(nx // (2 * width), ny))
     binned = data[:ny // step * step, :nx // step * step]
     binned = binned.reshape(ny // step, step, nx // step, step).mean(axis=(1, 3))
 
-    # calculate cuts, from single pixels, since binning reduces the noise
+    # calculate cuts, from single pixels, since binning reduces the noise, and the same for all sizes
+    step = max(1, min(nx // (2 * PREVIEW_SIZE), ny))
     vmin, vmax = np.nanpercentile(data[::step, ::step], [5, 95])
 
-    # create figure
+    # create figure, very flat frames still need a height of at least one pixel
     dpi = 100
-    fig = Figure(figsize=(width / dpi, width / nx * ny / dpi), dpi=dpi)
+    height = max(1, width / nx * ny)
+    fig = Figure(figsize=(width / dpi, height / dpi), dpi=dpi)
     ax = fig.subplots()
     fig.subplots_adjust(left=0, bottom=0, right=1, top=1)
 
@@ -396,14 +406,21 @@ def preview_view(request, frame_id):
     # get frame and filename, this also checks access, so must come before answering with a 304
     frame, filename = _frame(request, frame_id)
 
+    # get width of preview
+    try:
+        size = int(request.GET.get('size', default=PREVIEW_SIZE))
+    except ValueError:
+        raise ParseError('Invalid value for size.')
+    size = max(PREVIEW_MIN_SIZE, min(size, PREVIEW_MAX_SIZE))
+
     # changes when the file is replaced, increase the version when previews look different
     stat = os.stat(filename)
-    etag = '"v1-%x-%x"' % (stat.st_mtime_ns, stat.st_size)
+    etag = '"v1-%d-%x-%x"' % (size, stat.st_mtime_ns, stat.st_size)
 
     # only render, if the browser doesn't have the current preview
     response = get_conditional_response(request, etag=etag)
     if response is None:
-        response = HttpResponse(_render_preview(filename), content_type='image/png')
+        response = HttpResponse(_render_preview(filename, size), content_type='image/png')
 
     # browsers may store it, but must ask every time
     response['ETag'] = etag
