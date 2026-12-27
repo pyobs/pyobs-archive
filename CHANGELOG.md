@@ -9,6 +9,8 @@ Entries for releases before this file existed were generated from commit subject
 
 ## [Unreleased]
 
+## [2.3.0] - 2026-12-27
+
 - Add `size` parameter to `GET /frames/<id>/preview/`, the width of the preview in pixels (default 200, up to 1600).
 
 ## [2.2.2] - 2026-12-27
