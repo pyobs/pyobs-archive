@@ -9,16 +9,30 @@ Entries for releases before this file existed were generated from commit subject
 
 ## [Unreleased]
 
+## [2.2.2] - 2026-12-27
+
+- Render frame previews much faster and with less memory, fix a memory leak, and let browsers reuse unchanged previews (ETag, access is still checked on every request).
+
+## [2.2.1] - 2026-12-26
+
 - Frame names derived from `FNAME` keep their dots, only the FITS extension is stripped. Before, everything after the first dot was cut, so different frames could overwrite each other.
+
+## [2.2.0] - 2026-12-20
+
 - Frames can be marked invalid, in the web frontend or with `POST /frames/validity/` (staff only). **The frame list, aggregate and zip-by-filter endpoints leave invalid frames out unless `valid=false` or `valid=all` is given.** Run `manage.py migrate` when upgrading.
 - Add `GET /frames/<id>/used_in/`, listing the frames made from a frame.
-- Render frame previews much faster and with less memory, fix a memory leak, and let browsers reuse unchanged previews (ETag, access is still checked on every request).
+
+## [2.1.6] - 2026-12-20
+
+- Load the frame list only once on page load, after the filters have been set, and without adding a browser history entry (#91).
+- Refresh the frame list without the loading box when using the toolbar button (#91).
+
+## [2.1.5] - 2026-10-16
+
 - Find fpack on PATH and preserve archive files, frame metadata, and related links when ingestion fails (#74).
 - Display FITS previews with the first image row at the bottom (#74).
 - Correct the container image name in Compose and installation instructions (#74).
 - Apply theme colors to the frame-list loading overlay and animated dots (#74).
-- Load the frame list only once on page load, after the filters have been set, and without adding a browser history entry (#91).
-- Refresh the frame list without the loading box when using the toolbar button (#91).
 
 ## [2.1.2] - 2026-09-29
 
