@@ -73,7 +73,8 @@ Single image
 - ``GET /frames/<id>/related/`` — related images.
 - ``GET /frames/<id>/used_in/`` — images made from this one, e.g. the master calibrations a raw frame went into.
 - ``GET /frames/<id>/headers/`` — FITS headers, as JSON.
-- ``GET /frames/<id>/preview/`` — a preview image.
+- ``GET /frames/<id>/preview/`` — a preview image (PNG). ``size`` is its width in pixels (default 200,
+  limited to 16 to 1600). Frames narrower than ``size`` are not enlarged, except to the default 200.
 - ``GET /frames/<id>/catalog/`` — the image's source catalog, if one exists.
 - ``GET /frames/<id>/download/`` — download the FITS file, e.g. ``wget
   https://archive.example.com/frames/1000/download/``.

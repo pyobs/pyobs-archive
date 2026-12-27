@@ -529,8 +529,8 @@ class PreviewTests(TransactionTestCase):
         fits.HDUList([fits.PrimaryHDU(), fits.ImageHDU(data, name='SCI')]).writeto(self.frame.filename,
                                                                                 overwrite=True)
 
-    def image(self):
-        response = self.client.get(self.url)
+    def image(self, **params):
+        response = self.client.get(self.url, params)
         self.assertEqual(response.status_code, 200)
         return np.asarray(Image.open(io.BytesIO(response.content)).convert('L')).astype(float)
 
@@ -592,3 +592,38 @@ class PreviewTests(TransactionTestCase):
         self.client.logout()
         response = self.client.get(self.url, headers={'if-none-match': etag})
         self.assertEqual(response.status_code, 401)
+
+    def test_size_sets_width(self):
+        self.write(np.random.default_rng(1).normal(500, 5, (1000, 2000)).astype(np.float32))
+        self.assertEqual(self.image().shape, (100, 200))
+        self.assertEqual(self.image(size=800).shape, (400, 800))
+        self.assertEqual(self.image(size=333).shape[1], 333)
+
+    def test_size_is_limited(self):
+        self.write(np.random.default_rng(1).normal(500, 5, (100, 2000)).astype(np.float32))
+        self.assertEqual(self.image(size=100000).shape[1], 1600)
+        # flat frame, so this also tests that the height isn't rounded to 0
+        self.assertEqual(self.image(size=0).shape, (1, 16))
+        self.assertEqual(self.image(size=-5).shape[1], 16)
+
+    def test_small_frames_are_not_enlarged(self):
+        self.write(np.random.default_rng(1).normal(500, 5, (300, 300)).astype(np.float32))
+        self.assertEqual(self.image(size=800).shape, (300, 300))
+        # but never smaller than without a size
+        self.write(np.eye(10, dtype=np.int16))
+        self.assertEqual(self.image(size=800).shape, (200, 200))
+
+    def test_invalid_size_is_rejected(self):
+        self.write(np.eye(10, dtype=np.int16))
+        for size in ('', 'big', '800.5', 'nan'):
+            with self.subTest(size=size):
+                self.assertEqual(self.client.get(self.url, {'size': size}).status_code, 400)
+
+    def test_etag_depends_on_size(self):
+        self.write(np.eye(10, dtype=np.int16))
+        small = self.client.get(self.url)['ETag']
+        large = self.client.get(self.url, {'size': 800}, headers={'if-none-match': small})
+        self.assertEqual(large.status_code, 200)
+        self.assertNotEqual(large['ETag'], small)
+        again = self.client.get(self.url, {'size': 800}, headers={'if-none-match': large['ETag']})
+        self.assertEqual(again.status_code, 304)
