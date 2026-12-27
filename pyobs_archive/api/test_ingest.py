@@ -509,3 +509,86 @@ class PreviewOrientationTests(TransactionTestCase):
             self.assertEqual(response.status_code, 200)
             png = np.asarray(Image.open(io.BytesIO(response.content)).convert('L'))
             self.assertLess(png[25:75, 25:175].mean(), png[125:175, 25:175].mean())
+
+
+class PreviewTests(TransactionTestCase):
+    def setUp(self):
+        from django.contrib.auth.models import User
+
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        config = self.settings(ARCHIVE_ROOT=directory.name, PROJECT_ACCESS_CONTROL=False)
+        config.enable()
+        self.addCleanup(config.disable)
+
+        self.frame = _make_frame('preview', path='', PROJECT='secret')
+        self.url = '/frames/%d/preview/' % self.frame.pk
+        self.client.force_login(User.objects.create_user('viewer'))
+
+    def write(self, data):
+        fits.HDUList([fits.PrimaryHDU(), fits.ImageHDU(data, name='SCI')]).writeto(self.frame.filename,
+                                                                                overwrite=True)
+
+    def image(self):
+        response = self.client.get(self.url)
+        self.assertEqual(response.status_code, 200)
+        return np.asarray(Image.open(io.BytesIO(response.content)).convert('L')).astype(float)
+
+    def test_large_frame_keeps_shape_and_small_sources(self):
+        # size isn't a multiple of the binning
+        data = np.random.default_rng(1).normal(500, 5, (1003, 2005)).astype(np.float32)
+        data[398:407, 998:1007] = 50000
+        self.write(data)
+        png = self.image()
+        self.assertEqual(png.shape, (100, 200))
+        y, x = np.unravel_index(png.argmax(), png.shape)
+        self.assertLessEqual(abs(x - 100), 2)
+        self.assertLessEqual(abs(y - 60), 2)
+
+    def test_nan_pixels_do_not_blank_preview(self):
+        data = np.tile(np.arange(100, dtype=np.float32), (100, 1))
+        data[0, 0] = np.nan
+        self.write(data)
+        png = self.image()
+        self.assertGreater(png[50:150, 150:190].mean(), png[50:150, 10:50].mean() + 50)
+
+    def test_does_not_keep_figures(self):
+        import matplotlib.pyplot as plt
+        self.write(np.eye(10, dtype=np.int16))
+        before = plt.get_fignums()
+        self.image()
+        self.assertEqual(plt.get_fignums(), before)
+
+    def test_unchanged_preview_is_not_rendered_again(self):
+        self.write(np.eye(10, dtype=np.int16))
+        first = self.client.get(self.url)
+        self.assertEqual(first['Cache-Control'], 'private, no-cache')
+        with mock.patch('pyobs_archive.api.views._render_preview') as render:
+            second = self.client.get(self.url, headers={'if-none-match': first['ETag']})
+        render.assert_not_called()
+        self.assertEqual(second.status_code, 304)
+        self.assertEqual(second.content, b'')
+        self.assertEqual(second['ETag'], first['ETag'])
+        self.assertEqual(second['Cache-Control'], 'private, no-cache')
+
+    def test_replaced_file_gives_new_preview(self):
+        self.write(np.eye(10, dtype=np.int16))
+        first = self.client.get(self.url)
+        self.write(np.eye(10, dtype=np.int16)[::-1])
+        # same size, make sure that the time differs on coarse file systems as well
+        stat = os.stat(self.frame.filename)
+        os.utime(self.frame.filename, ns=(stat.st_atime_ns, stat.st_mtime_ns + 10**9))
+        second = self.client.get(self.url, headers={'if-none-match': first['ETag']})
+        self.assertEqual(second.status_code, 200)
+        self.assertNotEqual(second['ETag'], first['ETag'])
+        self.assertNotEqual(second.content, first.content)
+
+    def test_known_etag_does_not_bypass_access_control(self):
+        self.write(np.eye(10, dtype=np.int16))
+        etag = self.client.get(self.url)['ETag']
+        with self.settings(PROJECT_ACCESS_CONTROL=True):
+            response = self.client.get(self.url, headers={'if-none-match': etag})
+        self.assertEqual(response.status_code, 404)
+        self.client.logout()
+        response = self.client.get(self.url, headers={'if-none-match': etag})
+        self.assertEqual(response.status_code, 401)

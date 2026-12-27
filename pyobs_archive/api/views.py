@@ -14,6 +14,7 @@ from astropy.io import fits
 from django.conf import settings
 from django.db import transaction
 from django.db.models import F
+from django.utils.cache import get_conditional_response
 from rest_framework.decorators import permission_classes, api_view
 from rest_framework.exceptions import ParseError
 from rest_framework.permissions import IsAdminUser, IsAuthenticated
@@ -348,43 +349,66 @@ def headers_view(request, frame_id):
     return JsonResponse({'results': headers})
 
 
-@api_view(['GET'])
-@permission_classes([IsAuthenticated])
-def preview_view(request, frame_id):
-    import matplotlib
-    matplotlib.use('Agg')
-    import matplotlib.pyplot as plt
+def _render_preview(filename):
+    """Render a small PNG preview of a frame.
 
-    # get frame and filename
-    frame, filename = _frame(request, frame_id)
+    Args:
+        filename: Name of FITS file.
+
+    Returns:
+        PNG image as bytes.
+    """
+    # no pyplot, it isn't thread-safe and keeps every figure alive until it is closed
+    from matplotlib.figure import Figure
 
     # load data and trim it
-    hdus = fits.open(filename)
-    data = fitssec(hdus['SCI'], 'TRIMSEC')
-    hdus.close()
+    with fits.open(filename) as hdus:
+        data = fitssec(hdus['SCI'], 'TRIMSEC')
 
-    # calculate cuts
-    percent = 95
-    sorted_data = sorted(data.flatten())
-    n = int(len(sorted_data) * (1. - (percent / 100.)))
-    cut = sorted_data[n:-n] if n > 0 else sorted_data
-    vmin, vmax = np.min(cut), np.max(cut)
+    # bin down to at least twice the width of the preview
+    width = 200
+    ny, nx = data.shape
+    step = max(1, min(nx // (2 * width), ny))
+    binned = data[:ny // step * step, :nx // step * step]
+    binned = binned.reshape(ny // step, step, nx // step, step).mean(axis=(1, 3))
 
-    # size
-    width, height = 200, 200 / data.shape[1] * data.shape[0]
+    # calculate cuts, from single pixels, since binning reduces the noise
+    vmin, vmax = np.nanpercentile(data[::step, ::step], [5, 95])
 
     # create figure
     dpi = 100
-    fig, ax = plt.subplots(figsize=(width / 100, height / 100), dpi=dpi)
+    fig = Figure(figsize=(width / dpi, width / nx * ny / dpi), dpi=dpi)
+    ax = fig.subplots()
     fig.subplots_adjust(left=0, bottom=0, right=1, top=1)
 
     # draw image
-    ax.imshow(data, vmin=vmin, vmax=vmax, cmap='Greys_r', origin='lower')
+    ax.imshow(binned, vmin=vmin, vmax=vmax, cmap='Greys_r', origin='lower')
 
     # write to buffer and return it
     with io.BytesIO() as bio:
         fig.savefig(bio, format='png')
-        return HttpResponse(bio.getvalue(), content_type="image/png")
+        return bio.getvalue()
+
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def preview_view(request, frame_id):
+    # get frame and filename, this also checks access, so must come before answering with a 304
+    frame, filename = _frame(request, frame_id)
+
+    # changes when the file is replaced, increase the version when previews look different
+    stat = os.stat(filename)
+    etag = '"v1-%x-%x"' % (stat.st_mtime_ns, stat.st_size)
+
+    # only render, if the browser doesn't have the current preview
+    response = get_conditional_response(request, etag=etag)
+    if response is None:
+        response = HttpResponse(_render_preview(filename), content_type='image/png')
+
+    # browsers may store it, but must ask every time
+    response['ETag'] = etag
+    response['Cache-Control'] = 'private, no-cache'
+    return response
 
 
 @api_view(['GET', 'POST'])
