@@ -9,6 +9,10 @@ Entries for releases before this file existed were generated from commit subject
 
 ## [Unreleased]
 
+## [2.4.1] - 2026-12-31
+
+- Fix uploads from pyobs-core, which failed in 2.4.0 with "No CSRF token cookie found" where password login is off: the login page sets the CSRF cookie again.
+
 ## [2.4.0] - 2026-12-31
 
 - Where Keycloak is configured, local passwords are refused, at `/accounts/login/` and `/admin/login/`. If Keycloak is down, `manage.py emergency_link` prints a one-time login link. `PASSWORD_LOGIN=1` keeps the passwords. API tokens keep working. Everyone has to log in once more after the update. Needs pyobs-auth 2.4.0.

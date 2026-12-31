@@ -176,6 +176,13 @@ class PasswordLoginTests(TestCase):
         self.assertNotContains(page, 'name="password"')
         self.assertContains(page, "emergency_link")
 
+    def test_login_page_sets_the_csrf_cookie_without_the_form(self):
+        # pyobs-core reads the cookie from the last response before each upload
+        page = self.client.get("/", follow=True)
+        self.assertEqual(page.redirect_chain, [("/accounts/login/?next=/", 302)])
+        self.assertNotContains(page, 'name="password"')
+        self.assertIn(django_settings.CSRF_COOKIE_NAME, page.cookies)
+
     def test_login_page_accepts_the_password_without_keycloak(self):
         with override_settings(PYOBS_AUTH={**_KEYCLOAK, "SERVER_URL": ""}):
             self.assertContains(self.client.get("/accounts/login/"), 'name="password"')
