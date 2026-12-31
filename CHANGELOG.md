@@ -9,6 +9,8 @@ Entries for releases before this file existed were generated from commit subject
 
 ## [Unreleased]
 
+## [2.4.0] - 2026-12-31
+
 - Where Keycloak is configured, local passwords are refused, at `/accounts/login/` and `/admin/login/`. If Keycloak is down, `manage.py emergency_link` prints a one-time login link. `PASSWORD_LOGIN=1` keeps the passwords. API tokens keep working. Everyone has to log in once more after the update. Needs pyobs-auth 2.4.0.
 - The Keycloak client role `django-admin` opens `/admin/`. It also gives access to all frames. Users who log in through Keycloak without it lose staff and superuser rights, also if they were given locally, so assign the role before updating.
 
