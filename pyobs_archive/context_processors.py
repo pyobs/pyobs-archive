@@ -1,14 +1,16 @@
 from django.conf import settings
+from pyobs_auth import password_login_enabled
 
 
 def keycloak(request):
     """Whether Keycloak login is configured - see PYOBS_AUTH in settings.py.
 
-    Keycloak is an optional addon on top of local Django username/password login, not a
-    replacement, so templates shouldn't show a login button for it unless it's actually set up.
+    Templates shouldn't show a login button for it unless it's actually set up, nor a password form
+    while passwords are refused.
     """
     pyobs_auth = getattr(settings, "PYOBS_AUTH", {})
     return {
+        "password_login": password_login_enabled(),
         "keycloak_login_enabled": bool(pyobs_auth.get("SERVER_URL")),
         # IdP hint/label for the one-click IdP login button - see PYOBS_AUTH in settings.py.
         # The template additionally gates on keycloak_login_enabled, so IDP_HINT without
