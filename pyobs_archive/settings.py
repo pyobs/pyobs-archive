@@ -66,12 +66,13 @@ INSTALLED_APPS = [
     'pyobs_archive.frontend'
 ]
 
-# Local Django username/password is the default login for every pyobs web project; Keycloak is
-# an optional addon on top, not a replacement - see pyobs_auth.views for the separate,
-# view-based Keycloak login flow (an OIDC redirect doesn't fit the AUTHENTICATION_BACKENDS shape).
+# Local passwords are accepted only where Keycloak is not configured, see PASSWORD_LOGIN in PYOBS_AUTH.
+# `manage.py emergency_link` prints a one-time login link for when Keycloak is down.
 AUTHENTICATION_BACKENDS = [
-    'django.contrib.auth.backends.ModelBackend',
+    'pyobs_auth.backends.PasswordBackend',
+    'pyobs_auth.backends.KeycloakBackend',
 ]
+PYOBS_AUTH_LOGIN_BACKEND = 'pyobs_auth.backends.KeycloakBackend'
 
 MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
@@ -212,8 +213,7 @@ REST_FRAMEWORK = {
 
 # Keycloak is optional: leaving SERVER_URL unset means pyobs_auth.settings.get_settings() raises
 # on first use, which only matters if something actually presents a Keycloak Bearer token or
-# hits the /accounts/keycloak/ login views - local Django username/password keeps working
-# regardless.
+# hits the /accounts/keycloak/ login views. Local passwords then stay on.
 PYOBS_AUTH = {
     'SERVER_URL': os.getenv('KEYCLOAK_SERVER_URL', ''),
     'REALM': os.getenv('KEYCLOAK_REALM', 'pyobs'),
@@ -238,6 +238,8 @@ PYOBS_AUTH = {
     # membership. True preserves this service's pre-2.1 behavior, where is_active was always
     # the gate.
     'ENFORCE_LOCAL_ACTIVE': os.getenv('KEYCLOAK_ENFORCE_LOCAL_ACTIVE', 'True'),
+    # Local passwords: empty = only without Keycloak, or 1/0 to decide it here
+    'PASSWORD_LOGIN': os.getenv('PASSWORD_LOGIN', ''),
 }
 
 # Settings-configured admin account (optional): synced to a real superuser after every

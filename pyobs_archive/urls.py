@@ -16,10 +16,12 @@ Including another URLconf
 from django.conf import settings
 from django.contrib import admin
 from django.urls import include, path
+from pyobs_auth.views import admin_login
 
 urlpatterns = [
     path('', include('pyobs_archive.frontend.urls')),
     path('frames/', include('pyobs_archive.api.urls')),
+    path('admin/login/', admin_login),
     path('admin/', admin.site.urls),
     path('accounts/', include('django.contrib.auth.urls')),
     path('accounts/keycloak/', include('pyobs_auth.urls')),
