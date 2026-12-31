@@ -65,6 +65,11 @@ overrides outside Docker).
     login/IdP-selection page) and the label for the login page's IdP button, e.g. ``gwdg`` /
     ``GWDG``.
 
+``PASSWORD_LOGIN`` (default: empty)
+    Whether local passwords are accepted. Empty: only while Keycloak is not configured. ``1`` or
+    ``0`` decides it either way. If Keycloak is down, ``manage.py emergency_link --username <name>``
+    on the server prints a login link that works once.
+
 ``ADMIN_USERNAME`` / ``ADMIN_PASSWORD_HASH`` (default: empty)
     Settings-configured superuser, synced after every ``migrate``; leave unset to skip and use
     ``createsuperuser`` instead. Generate the hash with::
