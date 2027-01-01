@@ -13,7 +13,7 @@ ecosystem over HTTP:
   into this service's local database, so per-request access checks (``PROJECT_ACCESS_CONTROL``)
   stay fast without a live call per request. The portal connection is also used to resolve a
   frame's ``REQNUM`` to a project at ingest time. See :doc:`configuration` for the connection
-  settings.
+  settings. With frames of several sites, each site can have its own portal (``PORTALS``).
 - **Keycloak** (optional) — when ``KEYCLOAK_SERVER_URL`` is set, users can log in via Keycloak SSO
   (``/accounts/keycloak/``) alongside local Django username/password, and the REST API accepts a
   Keycloak Bearer token as an alternative to a DRF token (see :doc:`api`).

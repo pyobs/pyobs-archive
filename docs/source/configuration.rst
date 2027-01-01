@@ -81,11 +81,24 @@ overrides outside Docker).
     to resolve ``REQNUM`` to a project at ingest time. See :doc:`architecture`.
 
 ``PORTAL_TOKEN`` (default: empty)
-    DRF token of a portal service account, used together with ``PORTAL_URL``.
+    DRF token of a portal service account, used together with ``PORTAL_URL``. It has to be a superuser
+    there, or projects it can't see are missing here.
+
+``PORTALS`` (default: empty)
+    For an archive with frames of several sites that have a portal each: the ``SITEID`` of these sites,
+    separated by commas. Each one needs ``PORTAL_<SITEID>_URL`` and ``PORTAL_<SITEID>_TOKEN``, in upper
+    case and with ``_`` instead of ``-``. A project then only gives access to frames of its own site, even
+    if another site has one with the same code. ``PORTAL_URL`` and ``PORTAL_TOKEN`` are ignored. Frames of
+    sites that aren't listed are visible to superusers and staff only, if ``PROJECT_ACCESS_CONTROL`` is on.
 
 ``PORTAL_TIMEOUT`` (default: ``5``)
     Timeout in seconds for requests to the portal.
 
 ``PROJECT_ACCESS_CONTROL`` (default: ``false``)
     Restrict frame access to project members (+ public projects); unset/empty/``false`` keeps
-    today's behavior (no access filtering).
+    today's behavior (no access filtering). Frames without a project are then visible to superusers and
+    staff only. Run ``manage.py sync_projects`` before turning it on, and regularly afterwards: changed
+    members only count after the next run, and so do users who log in for the first time. With Docker, a second
+    service with the same image and environment can do that::
+
+        command: sh -c "while true; do uv run manage.py sync_projects; sleep 600; done"

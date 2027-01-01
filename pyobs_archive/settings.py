@@ -13,6 +13,8 @@ https://docs.djangoproject.com/en/2.2/ref/settings/
 import logging
 import os
 
+from django.core.exceptions import ImproperlyConfigured
+
 # Build paths inside the project like this: os.path.join(BASE_DIR, ...)
 from rest_framework.authentication import TokenAuthentication
 
@@ -283,6 +285,23 @@ except ValueError:
         _portal_timeout_raw, _PORTAL_TIMEOUT_DEFAULT
     )
     PORTAL_TIMEOUT = _PORTAL_TIMEOUT_DEFAULT
+
+
+def _portals_from_env():
+    """Several portals, one per site: PORTALS lists the SITEIDs, PORTAL_<SITEID>_URL and
+    PORTAL_<SITEID>_TOKEN (upper case, "-" as "_") say where each one is."""
+    portals = {}
+    for site in os.environ.get('PORTALS', '').replace(',', ' ').split():
+        prefix = 'PORTAL_%s_' % site.upper().replace('-', '_')
+        url, token = os.environ.get(prefix + 'URL', ''), os.environ.get(prefix + 'TOKEN', '')
+        if not url or not token:
+            raise ImproperlyConfigured('PORTALS contains %r, but %sURL or %sTOKEN is missing.' % (site, prefix, prefix))
+        portals[site] = {'url': url, 'token': token}
+    return portals
+
+
+# {SITEID: {'url', 'token'}}. If set, PORTAL_URL/PORTAL_TOKEN (one portal for all sites) are ignored.
+PORTALS = _portals_from_env()
 PROJECT_ACCESS_CONTROL = os.environ.get('PROJECT_ACCESS_CONTROL', 'false').lower() in ('1', 'true', 'yes')
 
 # try to import a local_settings.py

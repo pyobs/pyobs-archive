@@ -9,12 +9,29 @@ command, §3 of specs/plans/2026-08-20-archive-project-access-control.md) and to
 import logging
 
 import requests
+from django.conf import settings
 
 log = logging.getLogger(__name__)
 
 
 class PortalUnavailable(Exception):
     """Raised when the portal cannot be reached or returns a server error."""
+
+
+# The site of projects that come from a single portal for the whole archive: they match frames of every site.
+ALL_SITES = ''
+
+
+def configured_portals():
+    """The portals to ask, as {site: (url, token)}.
+
+    Either one per site (settings.PORTALS) or a single one for all sites (PORTAL_URL/PORTAL_TOKEN).
+    """
+    if settings.PORTALS:
+        return {site: (portal['url'], portal['token']) for site, portal in settings.PORTALS.items()}
+    if settings.PORTAL_URL and settings.PORTAL_TOKEN:
+        return {ALL_SITES: (settings.PORTAL_URL, settings.PORTAL_TOKEN)}
+    return {}
 
 
 class PortalClient:
