@@ -8,14 +8,16 @@ module itself doesn't consult the setting, so it stays simple to unit test.
 from django.db.models import Q
 
 from pyobs_archive.api.models import Project
+from pyobs_archive.api.portal import ALL_SITES
 
 
 def accessible_projects(user):
-    """Project codes `user` may see frames of.
+    """Projects `user` may see frames of.
 
     Returns:
-        None for superusers/staff, meaning "everything" (D6). Otherwise the set of project
-        codes that are either public or that `user` is a member of.
+        None for superusers/staff, meaning "everything" (D6). Otherwise the set of (site, code)
+        of the projects that are either public or that `user` is a member of. An empty site
+        stands for all sites.
     """
     if not getattr(user, 'is_authenticated', False):
         return set()
@@ -23,9 +25,16 @@ def accessible_projects(user):
     if user.is_superuser or user.is_staff:
         return None
 
-    public = Project.objects.filter(public=True).values_list('code', flat=True)
-    member = Project.objects.filter(users=user).values_list('code', flat=True)
+    public = Project.objects.filter(public=True).values_list('site', 'code')
+    member = Project.objects.filter(users=user).values_list('site', 'code')
     return set(public) | set(member)
+
+
+def _in_projects(frame, projects):
+    """Whether `frame` belongs to one of `projects`. The code alone isn't enough: each site has its own projects."""
+    return frame.PROJECT is not None and (
+        (frame.SITEID, frame.PROJECT) in projects or (ALL_SITES, frame.PROJECT) in projects
+    )
 
 
 def can_access_frame(user, frame):
@@ -41,8 +50,7 @@ def can_access_frame(user, frame):
     if user.is_superuser or user.is_staff:
         return True
 
-    projects = accessible_projects(user)
-    return frame.PROJECT is not None and frame.PROJECT in projects
+    return _in_projects(frame, accessible_projects(user))
 
 
 def frame_access_q(user):
@@ -54,7 +62,14 @@ def frame_access_q(user):
     projects = accessible_projects(user)
     if projects is None:
         return Q()
-    return Q(PROJECT__in=projects)
+    codes = {}
+    for site, code in projects:
+        codes.setdefault(site, set()).add(code)
+    # also without any project: then it matches nothing
+    q = Q(PROJECT__in=codes.pop(ALL_SITES, set()))
+    for site, site_codes in codes.items():
+        q |= Q(SITEID=site, PROJECT__in=site_codes)
+    return q
 
 
 def filter_accessible_frames(user, frames):
@@ -68,4 +83,4 @@ def filter_accessible_frames(user, frames):
     projects = accessible_projects(user)
     if projects is None:
         return list(frames)
-    return [f for f in frames if f.PROJECT is not None and f.PROJECT in projects]
+    return [f for f in frames if _in_projects(f, projects)]

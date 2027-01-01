@@ -268,13 +268,13 @@ class AccessiblePermissionsTests(TestCase):
         self.assertTrue(can_access_frame(self.staff, self.frame_none))
 
     def test_member_sees_member_and_public_projects(self):
-        self.assertEqual(accessible_projects(self.member), {'PUB', 'PRIV'})
+        self.assertEqual(accessible_projects(self.member), {('', 'PUB'), ('', 'PRIV')})
         self.assertTrue(can_access_frame(self.member, self.frame_public))
         self.assertTrue(can_access_frame(self.member, self.frame_private))
         self.assertFalse(can_access_frame(self.member, self.frame_other))
 
     def test_non_member_excluded_from_private_project(self):
-        self.assertEqual(accessible_projects(self.outsider), {'PUB'})
+        self.assertEqual(accessible_projects(self.outsider), {('', 'PUB')})
         self.assertTrue(can_access_frame(self.outsider, self.frame_public))
         self.assertFalse(can_access_frame(self.outsider, self.frame_private))
 
