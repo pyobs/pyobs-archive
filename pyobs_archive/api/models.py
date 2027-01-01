@@ -16,7 +16,7 @@ from django.utils.timezone import make_aware
 
 from pyobs_archive.api.ingest import publish_frame
 from pyobs_archive.api.utils import FilenameFormatter
-from pyobs_archive.api.portal import PortalClient, PortalUnavailable
+from pyobs_archive.api.portal import ALL_SITES, PortalClient, PortalUnavailable, configured_portals
 
 log = logging.getLogger(__name__)
 
@@ -25,39 +25,30 @@ log = logging.getLogger(__name__)
 # D4). A short TTL keeps a burst of ingests (e.g. overnight) from triggering a full paginated
 # `get_tasks()` fetch per frame, while still picking up new tasks reasonably quickly.
 _TASK_MAP_CACHE_TTL = 60  # seconds
-_task_map_cache = None
-_task_map_cache_expires = 0.0
+_task_map_cache = {}  # site -> (expires, task map)
 
 
 def _reset_task_map_cache():
     """Clear the in-process task map cache. Mainly a test hook."""
-    global _task_map_cache, _task_map_cache_expires
-    _task_map_cache = None
-    _task_map_cache_expires = 0.0
+    _task_map_cache.clear()
 
 
-def _get_task_map():
-    """Fetch (and cache) REQNUM (task id) -> project code from the portal.
+def _get_task_map(site, url, token):
+    """Fetch (and cache) REQNUM (task id) -> project code from the portal of a site.
 
     Raises:
         PortalUnavailable: if the portal can't be reached. Failures aren't cached, so the
             next call retries.
     """
-    global _task_map_cache, _task_map_cache_expires
-
     now = time.monotonic()
-    if _task_map_cache is not None and now < _task_map_cache_expires:
-        return _task_map_cache
+    if site in _task_map_cache and now < _task_map_cache[site][0]:
+        return _task_map_cache[site][1]
 
-    client = PortalClient(
-        settings.PORTAL_URL, settings.PORTAL_TOKEN,
-        timeout=settings.PORTAL_TIMEOUT
-    )
+    client = PortalClient(url, token, timeout=settings.PORTAL_TIMEOUT)
     tasks = client.get_tasks()
 
     task_map = {str(task['id']): task.get('project') for task in tasks}
-    _task_map_cache = task_map
-    _task_map_cache_expires = now + _TASK_MAP_CACHE_TTL
+    _task_map_cache[site] = (now + _TASK_MAP_CACHE_TTL, task_map)
     return task_map
 
 
@@ -65,14 +56,21 @@ class Project(models.Model):
     """Local mirror of a pyobs-portal Project, kept up to date by the
     `sync_projects` management command (see specs/plans/2026-08-20-archive-project-access-control.md,
     §3). Used to decide which users may access frames of which project.
+
+    Every portal has its own projects, so the same code at two sites means two projects.
     """
-    code = models.CharField('Project code', max_length=10, primary_key=True)
+    # Frame.SITEID of the frames it applies to. Empty: a single portal for all sites.
+    site = models.CharField('Site', max_length=10, default=ALL_SITES, blank=True)
+    code = models.CharField('Project code', max_length=10)
     name = models.CharField('Project name', max_length=200)
     public = models.BooleanField('Visible to every authenticated user', default=False)
     users = models.ManyToManyField(settings.AUTH_USER_MODEL, related_name='projects', blank=True)
 
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=['site', 'code'], name='project_site_code')]
+
     def __str__(self):
-        return self.code
+        return '%s/%s' % (self.site, self.code) if self.site else self.code
 
 
 class Frame(models.Model):
@@ -234,17 +232,16 @@ class Frame(models.Model):
         if self.PROJECT is not None or not self.REQNUM:
             return
 
-        if not settings.PORTAL_URL or not settings.PORTAL_TOKEN:
+        portals = configured_portals()
+        site = self.SITEID if self.SITEID in portals else ALL_SITES
+        if site not in portals:
             # Expected/common state for any install that hasn't configured the portal
             # connection (or the whole feature) yet - not worth a warning-level log per frame.
-            log.info(
-                'Cannot resolve PROJECT for REQNUM=%s: PORTAL_URL/PORTAL_TOKEN '
-                'not configured.', self.REQNUM
-            )
+            log.info('Cannot resolve PROJECT for REQNUM=%s: no portal configured for site %s.', self.REQNUM, self.SITEID)
             return
 
         try:
-            task_map = _get_task_map()
+            task_map = _get_task_map(site, *portals[site])
         except PortalUnavailable as e:
             log.warning('Could not resolve PROJECT for REQNUM=%s: %s', self.REQNUM, e)
             return

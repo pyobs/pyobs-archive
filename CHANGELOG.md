@@ -9,6 +9,16 @@ Entries for releases before this file existed were generated from commit subject
 
 ## [Unreleased]
 
+## [2.5.0] - 2027-01-01
+
+### Added
+
+- `PORTALS`: one pyobs-portal per site, for an archive with frames of several sites. Projects then count per site, so members of a project at one site don't see frames of a project with the same code at another. A single `PORTAL_URL` works as before. Access control (`PROJECT_ACCESS_CONTROL`) is still off by default.
+
+### Changed
+
+- The migration empties the local copy of the projects. If `PROJECT_ACCESS_CONTROL` is on, run `manage.py sync_projects` right after the update, until then only superusers and staff see frames.
+
 ## [2.4.1] - 2026-12-31
 
 - Fix uploads from pyobs-core, which failed in 2.4.0 with "No CSRF token cookie found" where password login is off: the login page sets the CSRF cookie again.
